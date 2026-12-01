@@ -11,6 +11,7 @@ export default function App() {
   const navigate = useNavigate()
   const [checkingSession, setCheckingSession] = useState(true)
   const [claims, setClaims] = useState<JwtPayload | null>(null)
+  const [vaultPassword, setVaultPassword] = useState<string | null>(null)
 
   // Check URL params on initial render
   const params = new URLSearchParams(window.location.search)
@@ -71,6 +72,7 @@ export default function App() {
     }
     setAuthSuccess(false)
     setClaims(null)
+    setVaultPassword(null)
     navigate('/', { replace: true })
   }
 
@@ -119,13 +121,13 @@ export default function App() {
     <Routes>
       <Route
         path="/"
-        element={claims ? <Navigate to="/dashboard" replace /> : <Login />}
+        element={claims ? <Navigate to="/dashboard" replace /> : <Login onAuthenticated={setVaultPassword} />}
       />
       <Route
         path="/dashboard"
         element={
           claims || import.meta.env.DEV
-            ? <Dashboard onLogout={handleLogout} />
+            ? vaultPassword ? <Dashboard onLogout={handleLogout} vaultPassword={vaultPassword} /> : <Login onAuthenticated={setVaultPassword} />
             : <Navigate to="/" replace />
         }
       />

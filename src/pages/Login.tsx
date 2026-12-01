@@ -4,7 +4,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../utils/supabase'
 import { Link } from 'react-router-dom'
 
-export default function Login() {
+export default function Login({ onAuthenticated }: { onAuthenticated: (password: string) => void }) {
   const [enteredName, setEnteredName] = useState('')
   const [enteredPassword, setEnteredPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -36,6 +36,7 @@ export default function Login() {
       if (sessionError) {
         setErrorMessage('Unable to start your session. Please log in again.')
       } else {
+        onAuthenticated(enteredPassword)
         setEnteredPassword('')
         // App's auth listener redirects authenticated users to /dashboard.
       }

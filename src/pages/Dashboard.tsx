@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { supabase } from '../utils/supabase'
+import { createVaultCrypto } from '../utils/vaultCrypto'
 
-type DashboardProps = { onLogout: () => Promise<void> }
+type DashboardProps = { onLogout: () => Promise<void>; vaultPassword: string }
 
 type VaultItem = {
   id: string
@@ -23,7 +24,7 @@ const emptyForm: VaultForm = {
   notes: '',
 }
 
-export default function Dashboard({ onLogout }: DashboardProps) {
+export default function Dashboard({ onLogout, vaultPassword }: DashboardProps) {
   const [items, setItems] = useState<VaultItem[]>([])
   const [form, setForm] = useState<VaultForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -32,8 +33,17 @@ export default function Dashboard({ onLogout }: DashboardProps) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [crypto, setCrypto] = useState<Awaited<ReturnType<typeof createVaultCrypto>> | null>(null)
 
-  async function loadItems() {
+  useEffect(() => {
+    let active = true
+    void supabase.auth.getUser().then(({ data }) => {
+      if (active && data.user) void createVaultCrypto(vaultPassword, data.user.id).then(setCrypto)
+    })
+    return () => { active = false }
+  }, [vaultPassword])
+
+  const loadItems = useCallback(async () => {
     setLoading(true)
     const { data, error: loadError } = await supabase
       .from('vault_items')
@@ -41,13 +51,19 @@ export default function Dashboard({ onLogout }: DashboardProps) {
       .order('title')
 
     if (loadError) setError(loadError.message)
-    else setItems((data ?? []) as VaultItem[])
+    else if (crypto) {
+      try {
+        setItems(await Promise.all((data ?? []).map(async item => ({ ...item, password: await crypto.decrypt(item.password) }))))
+      } catch {
+        setError('Unable to decrypt your vault. Please sign in again.')
+      }
+    }
     setLoading(false)
-  }
+  }, [crypto])
 
   useEffect(() => {
-    void loadItems()
-  }, [])
+    if (crypto) void Promise.resolve().then(loadItems)
+  }, [crypto, loadItems])
 
   function updateField(field: keyof VaultForm, value: string) {
     setForm(current => ({ ...current, [field]: value }))
@@ -62,8 +78,10 @@ export default function Dashboard({ onLogout }: DashboardProps) {
       return
     }
 
+    if (!crypto) return
     const values = {
       ...form,
+      password: await crypto.encrypt(form.password),
       title: form.title.trim(),
       username: form.username.trim(),
       url: form.url.trim(),
