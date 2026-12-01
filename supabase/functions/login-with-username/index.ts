@@ -40,7 +40,10 @@ Deno.serve(async (request: Request) => {
     if (!profile) return invalid()
 
     const { data: account, error: accountError } = await admin.auth.admin.getUserById(profile.uid)
-    if (accountError || !account.user?.email) return invalid()
+    // Require email verification before allowing access to the password manager.
+    // Supabase also enforces this when Confirm email is enabled, but keeping the
+    // check here makes the application rule explicit and resilient to settings changes.
+    if (accountError || !account.user?.email || !account.user.email_confirmed_at) return invalid()
 
     // Use a separate client so sign-in never changes the admin client's session.
     const auth = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, options)
